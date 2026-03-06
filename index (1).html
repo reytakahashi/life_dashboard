@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Dashboard" />
+  <meta name="theme-color" content="#070c18" />
+  <title>れいの毎日ダッシュボード</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      background: #070c18;
+      min-height: 100vh;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #root { min-height: 100vh; }
+    #loading {
+      display: flex; align-items: center; justify-content: center;
+      min-height: 100vh; color: #6366F1; font-family: sans-serif;
+      font-size: 16px; flex-direction: column; gap: 12px;
+    }
+    #error-box {
+      display: none; color: #FCA5A5; font-family: monospace; font-size: 12px;
+      background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+      border-radius: 8px; padding: 16px; margin: 16px; white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="loading">
+    <div style="font-size:32px">⚡</div>
+    <div>読み込み中…</div>
+  </div>
+  <div id="error-box"></div>
+  <div id="root" style="display:none"></div>
+
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/recharts@2.12.0/umd/Recharts.js"></script>
+
+  <script>
+    window.onerror = function(msg, src, line, col, err) {
+      document.getElementById("loading").style.display = "none";
+      const eb = document.getElementById("error-box");
+      eb.style.display = "block";
+      eb.textContent = "Error: " + msg + "\nLine: " + line + "\n" + (err ? err.stack : "");
+    };
+  </script>
+
+  <script type="text/babel" data-presets="react">
+    const { useState, useEffect, useRef } = React;
+    const { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, LineChart, Line, ReferenceLine } = Recharts;
+
+const { useState, useEffect, useRef } = React;
+const { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, LineChart, Line, ReferenceLine } = Recharts;
+
+
+const KEY = "rei_v5";
+
+// ─────────────────────────────────────────────────────────────
+// CONSTANTS
+// ─────────────────────────────────────────────────────────────
+const PROJECTS = [
+  { id:"bulwer", label:"Bulwer",    color:"#3B82F6", bg:"rgba(59,130,246,0.15)"  },
+  { id:"note",   label:"note",      color:"#8B5CF6", bg:"rgba(139,92,246,0.15)"  },
+  { id:"seo",    label:"SEO Stock", color:"#10B981", bg:"rgba(16,185,129,0.15)"  },
+  { id:"mba",    label:"MBA",       color:"#F59E0B", bg:"rgba(245,158,11,0.15)"  },
+  { id:"report", label:"レポート",  color:"#64748b", bg:"rgba(100,116,139,0.15)" },
+  { id:"other",  label:"その他",    color:"#475569", bg:"rgba(71,85,105,0.15)"   },
+];
+
+const ENERGY_MODES = [
+  { id:"full",    icon:"🟢", label:"フルday",  blocks:4, desc:"4ブロック全力"        },
+  { id:"normal",  icon:"🟡", label:"普通day",  blocks:2, desc:"2ブロック・無理しない" },
+  { id:"minimal", icon:"🔴", label:"最小day",  blocks:1, desc:"1ブロック・最重要だけ" },
+];
+
+const BOOK_SLOTS = [
+  { id:"b1", cat:"①名著系",    color:"#6366F1" },
+  { id:"b2", cat:"②ビジネス系", color:"#3B82F6" },
+  { id:"b3", cat:"③テーマ系",  color:"#10B981" },
+  { id:"b4", cat:"④学術系",    color:"#F59E0B" },
+];
+
+const MORNING = [
+  { id:"m1", icon:"📵", label:"起床直後スマホを見ない",  minimal:true  },
+  { id:"m2", icon:"🤸", label:"ストレッチ",               minimal:false },
+  { id:"m3", icon:"⚡", label:"いきなり仕事（1時間）",    minimal:true  },
+  { id:"m4", icon:"🧘", label:"瞑想 15分",               minimal:false, logKey:"med_am", logLabel:"実際の分数", logUnit:"分", logType:"number" },
+  { id:"m5", icon:"🏋️", label:"筋トレ（午前）",           minimal:false, logKey:"workout_am", logLabel:"種目・重量・回数", logType:"text" },
+];
+
+const AFTERNOON = [
+  { id:"a1",  icon:"📚", label:"名著系読書",            minimal:false },
+  { id:"a2",  icon:"💬", label:"LINE返信",               minimal:true  },
+  { id:"a3",  icon:"🧠", label:"DNB（デュアルNバック）",  minimal:false },
+  { id:"a4",  icon:"🏠", label:"家事（曜日別）",         minimal:false },
+  { id:"a5",  icon:"🍽️", label:"昼飯",                  minimal:true  },
+  { id:"a6",  icon:"🏋️", label:"筋トレ（午後）",         minimal:false, logKey:"workout_pm", logLabel:"種目・重量・回数", logType:"text" },
+  { id:"a7",  icon:"🧘", label:"瞑想 30分",              minimal:false, logKey:"med_pm", logLabel:"実際の分数", logUnit:"分", logType:"number" },
+  { id:"a8",  icon:"😴", label:"昼寝 20分",              minimal:false },
+  { id:"a9",  icon:"⚡", label:"いきなり仕事（1時間）",  minimal:true  },
+  { id:"a10", icon:"😊", label:"表情筋トレーニング",     minimal:false },
+  { id:"a11", icon:"📰", label:"Feedly・HBR",           minimal:false },
+  { id:"a12", icon:"🤖", label:"AIインプット",           minimal:false },
+];
+
+const EVENING = [
+  { id:"e1", icon:"🖊️", label:"プライベート執筆 1500字\n（小説500・Foot500・シカゴ500）", minimal:false },
+  { id:"e2", icon:"🗣️", label:"話し方研究 10分",    minimal:false },
+  { id:"e3", icon:"📝", label:"CBT夜の3行記録",      minimal:true  },
+  { id:"e4", icon:"💊", label:"夜サプリ",            minimal:true  },
+  { id:"e5", icon:"😴", label:"睡眠スコア記録",      minimal:true, logKey:"sleep_score", logLabel:"スコア", logUnit:"点", logType:"number" },
+];
+
+const BIZ_HABITS = [
+  { id:"biz1", icon:"📨", label:"Bulwer営業アクション 1件" },
+  { id:"biz2", icon:"✍️", label:"note 1本書く"              },
+  { id:"biz3", icon:"💊", label:"朝サプリ"                  },
+  { id:"biz4", icon:"⏱️", label:"IF継続（断食中）"          },
+];
+
+const CHORES = {
+  0:"🔄 日：予備日",
+  1:"🛒 月：食材買い出し＋3日分の食事仕込み",
+  2:"🧹 火：床の掃除",
+  3:"🫧 水：洗濯（白）",
+  4:"🛒 木：食材買い出し＋3日分の食事仕込み",
+  5:"🚿 金：水回り・加湿器・空気清浄機＋軽床掃除",
+  6:"🌑 土：洗濯（黒）",
+};
+
+const WEEKLY_FOCUS = [
+  { day:"日", icon:"💆", label:"回復 & 執筆",     detail:"プライベート執筆・インプット" },
+  { day:"月", icon:"📋", label:"計画 & Bulwer",   detail:"週次レビュー・クライアント対応" },
+  { day:"火", icon:"🤖", label:"SEO Stock",       detail:"SEO Stock・サービス設計" },
+  { day:"水", icon:"✍️", label:"コンテンツ",      detail:"note 記事（2本ストック）" },
+  { day:"木", icon:"💼", label:"Bulwer 営業",     detail:"新規開拓・提案書作成" },
+  { day:"金", icon:"📝", label:"レポート仕事",    detail:"既存レポート（徐々に縮小）" },
+  { day:"土", icon:"🔍", label:"振り返り & 整理", detail:"週次レビュー＆来週タスク作成" },
+];
+
+const MONTHLY_NOTE = {3:8,4:15,5:20,6:25,7:25,8:25,9:25,10:25,11:25,12:25};
+
+// ─────────────────────────────────────────────────────────────
+// STATE HELPERS
+// ─────────────────────────────────────────────────────────────
+function defState() {
+  return {
+    checks:{}, workDone:{}, energyMode:"normal",
+    books:{b1:"",b2:"",b3:"",b4:""}, bookProgress:{b1:false,b2:false,b3:false,b4:false},
+    biweekStart:null,
+    progress:{bulwer:1,note:50,seo:1},
+    monthNote:0,
+    tasks:[], lastReset:null,
+    // logs: { "YYYY-MM-DD": { med_am, med_pm, workout_am, workout_pm, sleep_score, sleep_hours, weight, body_fat, cbt1, cbt2, cbt3, memo, summary, bulwer_action } }
+    logs:{},
+  };
+}
+
+function getWeekKey(date=new Date()){
+  const d=new Date(date); d.setHours(0,0,0,0);
+  d.setDate(d.getDate()+4-(d.getDay()||7));
+  const ys=new Date(d.getFullYear(),0,1);
+  return `${d.getFullYear()}-W${String(Math.ceil((((d-ys)/86400000)+1)/7)).padStart(2,"0")}`;
+}
+
+function todayStr(){ return new Date().toISOString().slice(0,10); }
+let _uid=Date.now(); const uid=()=>String(++_uid);
+
+function load(){
+  try{ const r=localStorage.getItem(KEY); return r?{...defState(),...JSON.parse(r)}:defState(); }
+  catch{ return defState(); }
+}
+function save(s){ try{ localStorage.setItem(KEY,JSON.stringify(s)); }catch{} }
+
+function getPast(n){
+  const days=[];
+  for(let i=0;i<n;i++){
+    const d=new Date(); d.setDate(d.getDate()-i);
+    days.push(d.toISOString().slice(0,10));
+  }
+  return days;
+}
+
+function formatDate(str){
+  const d=new Date(str+"T00:00:00");
+  return `${d.getMonth()+1}/${d.getDate()}（${"日月火水木金土"[d.getDay()]}）`;
+}
+
+// ─────────────────────────────────────────────────────────────
+// COMPONENT
+// ─────────────────────────────────────────────────────────────
+function App(){
+  const [s,setS]=useState(()=>{
+    const d=load(); const t=todayStr();
+    return d.lastReset!==t?{...d,checks:{},workDone:{},energyMode:"normal",lastReset:t}:d;
+  });
+  const [minimal,setMinimal]=useState(false);
+  const [tab,setTab]=useState("today");
+  const [taskInput,setTaskInput]=useState("");
+  const [taskProject,setTaskProject]=useState("bulwer");
+  const [showDone,setShowDone]=useState(false);
+  const [editBooks,setEditBooks]=useState(false);
+  const [editProg,setEditProg]=useState(false);
+  const [progTmp,setProgTmp]=useState({});
+  const [logRange,setLogRange]=useState("week"); // "week" | "month"
+  const inputRef=useRef(null);
+
+  useEffect(()=>{ save(s); },[s]);
+
+  // Auto-save block count to today's log whenever workDone changes
+  useEffect(()=>{
+    const count = Object.values(s.workDone).filter(Boolean).length;
+    const current = (s.logs[today]||{}).blocks_done;
+    if(count !== current){
+      upd({logs:{...s.logs,[today]:{...(s.logs[today]||{}),blocks_done:count}}});
+    }
+  },[s.workDone]);
+
+  const upd=p=>setS(prev=>({...prev,...p}));
+
+  // Log helpers
+  const today=todayStr();
+  const todayLog=s.logs[today]||{};
+  const setLog=(key,val)=>upd({logs:{...s.logs,[today]:{...todayLog,[key]:val}}});
+
+  const now=new Date();
+  const dow=now.getDay();
+  const month=now.getMonth()+1;
+  const dayNames=["日","月","火","水","木","金","土"];
+  const dateStr=`${now.getFullYear()}年${month}月${now.getDate()}日（${dayNames[dow]}）`;
+  const monthNoteGoal=MONTHLY_NOTE[month]||25;
+  const noteLeft=monthNoteGoal-(s.monthNote||0);
+  const daysLeft=new Date(now.getFullYear(),month,0).getDate()-now.getDate();
+  const yearPct=Math.round(((now-new Date(now.getFullYear(),0,1))/(365*86400000))*100);
+  const currentWeek=getWeekKey();
+  const isSat=dow===6;
+  const em=ENERGY_MODES.find(e=>e.id===s.energyMode)||ENERGY_MODES[1];
+
+  const weekTasks=s.tasks.filter(t=>t.week===currentWeek);
+  const pendingTasks=weekTasks.filter(t=>!t.done);
+  const doneTasks=weekTasks.filter(t=>t.done);
+  const todayTasks=pendingTasks.slice(0,em.blocks);
+
+  const morning=minimal?MORNING.filter(x=>x.minimal):MORNING;
+  const afternoon=minimal?AFTERNOON.filter(x=>x.minimal):AFTERNOON;
+  const evening=minimal?EVENING.filter(x=>x.minimal):EVENING;
+  const mDone=morning.filter(x=>s.checks[x.id]).length;
+  const aDone=afternoon.filter(x=>s.checks[x.id]).length;
+  const eDone=evening.filter(x=>s.checks[x.id]).length;
+  const bDone=BIZ_HABITS.filter(x=>s.checks[x.id]).length;
+
+  const check=id=>upd({checks:{...s.checks,[id]:!s.checks[id]}});
+  const checkNote=()=>{
+    const next=!s.checks["biz2"];
+    upd({checks:{...s.checks,biz2:next},monthNote:next?(s.monthNote||0)+1:Math.max(0,(s.monthNote||0)-1)});
+  };
+  const addTask=()=>{
+    const text=taskInput.trim(); if(!text) return;
+    upd({tasks:[...s.tasks,{id:uid(),text,project:taskProject,done:false,createdAt:today,doneAt:null,week:currentWeek}]});
+    setTaskInput("");
+    if(inputRef.current) inputRef.current.focus();
+  };
+  const toggleTask=id=>upd({tasks:s.tasks.map(t=>t.id===id?{...t,done:!t.done,doneAt:!t.done?today:null}:t)});
+  const deleteTask=id=>upd({tasks:s.tasks.filter(t=>t.id!==id)});
+  const moveTask=(id,dir)=>{
+    const arr=[...s.tasks]; const i=arr.findIndex(t=>t.id===id);
+    const ni=i+dir; if(ni<0||ni>=arr.length) return;
+    [arr[i],arr[ni]]=[arr[ni],arr[i]]; upd({tasks:arr});
+  };
+  const proj=id=>PROJECTS.find(p=>p.id===id)||PROJECTS[5];
+
+  let motivMsg="",motivColor="#6366F1";
+  if(noteLeft<=0){motivMsg="今月のnoteノルマ達成！🎉";motivColor="#10B981";}
+  else if(daysLeft<=5){motivMsg=`⚠️ 月末まで${daysLeft}日！ note あと${noteLeft}本`;motivColor="#EF4444";}
+  else if(noteLeft<=3){motivMsg=`あと${noteLeft}本で今月クリア！`;motivColor="#F59E0B";}
+  else{motivMsg=`今月 note あと${noteLeft}本 ／ 残り${daysLeft}日`;}
+
+  // ── LOG HISTORY data
+  const logDays=logRange==="week"?getPast(7):getPast(30);
+  const logEntries=logDays.map(d=>({date:d,...(s.logs[d]||{})})).filter(e=>Object.keys(e).length>1);
+
+  // Meditation total
+  const medTotal=(n1,n2)=>{
+    const a=Number(n1)||0, b=Number(n2)||0;
+    return a+b>0?`${a+b}分`:"—";
+  };
+
+  const css=`
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap');
+    *{box-sizing:border-box;margin:0;padding:0}
+    .card{background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.07);border-radius:14px;padding:16px;margin-bottom:12px}
+    .lbl{font-size:10px;color:#475569;text-transform:uppercase;letter-spacing:.09em;margin-bottom:10px;font-family:'DM Mono',monospace}
+    .hbtn{cursor:pointer;border:none;border-radius:9px;padding:8px 12px;font-family:inherit;font-size:12.5px;transition:all .15s;display:flex;align-items:flex-start;gap:8px;width:100%;text-align:left;margin-bottom:4px}
+    .pbar{height:4px;border-radius:2px;background:rgba(255,255,255,0.07);overflow:hidden;margin-top:4px}
+    .pfill{height:100%;border-radius:2px;transition:width .5s ease}
+    .mbtn{cursor:pointer;background:transparent;border:1px solid rgba(255,255,255,0.12);border-radius:18px;padding:4px 12px;font-size:11px;font-family:inherit;color:#64748b;transition:all .15s}
+    .mbtn:hover,.mbtn.on{background:rgba(255,255,255,0.07);color:#e2e8f0;border-color:rgba(255,255,255,0.2)}
+    .mbtn.red{border-color:rgba(239,68,68,0.4);color:#EF4444}
+    .mbtn.red.on,.mbtn.red:hover{background:rgba(239,68,68,0.1);color:#FCA5A5}
+    .tab{cursor:pointer;padding:5px 13px;border-radius:18px;font-size:12px;font-family:inherit;border:none;transition:all .15s;white-space:nowrap}
+    .task-row{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);background:rgba(255,255,255,0.02);margin-bottom:6px;transition:all .15s}
+    .task-row:hover{background:rgba(255,255,255,0.04)}
+    .task-row.hi{border-color:rgba(99,102,241,0.35);background:rgba(99,102,241,0.08)}
+    .chk{cursor:pointer;width:20px;height:20px;border-radius:5px;border:2px solid rgba(255,255,255,0.2);background:transparent;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;margin-top:1px;transition:all .15s}
+    .ib{cursor:pointer;background:transparent;border:none;color:#334155;font-size:12px;padding:2px 4px;transition:color .15s;flex-shrink:0}
+    .ib:hover{color:#94a3b8}
+    input[type=text],input[type=number]{background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);border-radius:7px;color:#e2e8f0;padding:6px 10px;font-size:12px;font-family:inherit;outline:none;transition:border .15s}
+    input[type=text]:focus,input[type=number]:focus{border-color:rgba(99,102,241,0.5)}
+    input[type=number]{width:72px}
+    .log-input{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:7px;color:#e2e8f0;padding:5px 9px;font-size:12px;font-family:inherit;outline:none;display:inline-block;margin-top:5px;margin-left:28px}
+    .log-input:focus{border-color:rgba(99,102,241,0.4)}
+    textarea{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#e2e8f0;padding:9px 11px;font-size:12px;font-family:inherit;outline:none;resize:vertical;width:100%;line-height:1.6}
+    textarea:focus{border-color:rgba(99,102,241,0.4)}
+    select{background:rgba(20,28,48,0.9);border:1px solid rgba(255,255,255,0.14);border-radius:8px;color:#e2e8f0;padding:7px 10px;font-size:13px;font-family:inherit;outline:none;cursor:pointer}
+    .energy-btn{cursor:pointer;border-radius:10px;padding:10px 14px;font-family:inherit;font-size:12px;border:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.02);transition:all .15s;text-align:center}
+    .ptag{font-size:10px;padding:2px 7px;border-radius:5px;font-weight:600;flex-shrink:0;margin-top:2px}
+    .log-card{border-radius:12px;border:1px solid rgba(255,255,255,0.07);background:rgba(255,255,255,0.025);padding:14px;margin-bottom:10px}
+    .log-date{font-size:11px;color:#6366F1;font-family:'DM Mono',monospace;font-weight:600;margin-bottom:8px}
+    .log-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+    .log-badge{font-size:11px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09);border-radius:6px;padding:3px 8px;color:#94a3b8;white-space:nowrap}
+    .log-badge span{color:#e2e8f0;font-weight:600}
+    .log-text{font-size:12px;color:#94a3b8;line-height:1.7;padding:8px 10px;background:rgba(255,255,255,0.02);border-radius:7px;border-left:2px solid rgba(99,102,241,0.3)}
+  `;
+
+  // ── ROUTINE SECTION with inline log inputs
+  const RoutineSection=({items,color})=>(
+    <>
+      {items.map(item=>{
+        const done=!!s.checks[item.id];
+        return(
+          <div key={item.id}>
+            <button className="hbtn"
+              onClick={()=>item.id==="biz2"?checkNote():check(item.id)}
+              style={{background:done?`${color}18`:"rgba(255,255,255,0.02)",border:`1px solid ${done?`${color}35`:"rgba(255,255,255,0.05)"}`,color:done?color:"#94a3b8",textDecoration:done?"line-through":"none",whiteSpace:"pre-line"}}>
+              <span style={{fontSize:15,flexShrink:0,marginTop:1}}>{item.icon}</span>
+              <span style={{flex:1,lineHeight:1.6}}>{item.label}</span>
+              {done&&<span style={{fontSize:11}}>✓</span>}
+            </button>
+            {/* Inline log input — appears when checked */}
+            {done && item.logKey && item.logType==="number" && (
+              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
+                <div style={{width:28}}/>
+                <span style={{fontSize:11,color:"#475569"}}>{item.logLabel}：</span>
+                <input type="number" className="log-input" style={{width:72,marginTop:0,marginLeft:0}}
+                  value={todayLog[item.logKey]||""}
+                  onChange={e=>setLog(item.logKey,e.target.value)}
+                  placeholder="0" />
+                <span style={{fontSize:11,color:"#475569"}}>{item.logUnit}</span>
+              </div>
+            )}
+            {done && item.logKey && item.logType==="text" && (
+              <div style={{marginBottom:4,paddingLeft:28}}>
+                <input type="text" className="log-input" style={{width:"90%",marginTop:0,marginLeft:0}}
+                  value={todayLog[item.logKey]||""}
+                  onChange={e=>setLog(item.logKey,e.target.value)}
+                  placeholder={item.logLabel+"…"} />
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+
+  return(
+    <div style={{minHeight:"100vh",background:"linear-gradient(160deg,#070c18 0%,#0e1520 60%,#070c18 100%)",fontFamily:"'Noto Sans JP',sans-serif",color:"#e2e8f0",padding:"16px",maxWidth:900,margin:"0 auto"}}>
+      <style>{css}</style>
+
+      {/* ── HEADER ── */}
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:12}}>
+        <div>
+          <div style={{fontSize:10,color:"#334155",letterSpacing:".06em",marginBottom:3,fontFamily:"'DM Mono',monospace"}}>{dateStr} {isSat&&"🔍 週次レビューの日"}</div>
+          <div style={{fontSize:21,fontWeight:700,lineHeight:1.25,marginBottom:5}}>
+            {minimal?"🌙 最小限でいい。今日も前進。":"☀️ 今日もやっていこう、れい"}
+          </div>
+          <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+            <span style={{fontSize:12,background:"rgba(255,255,255,0.05)",padding:"2px 10px",borderRadius:18,color:"#94a3b8"}}>{WEEKLY_FOCUS[dow].icon} {WEEKLY_FOCUS[dow].label}の日</span>
+            <span style={{fontSize:12,color:motivColor,fontWeight:600}}>{motivMsg}</span>
+          </div>
+        </div>
+        <div style={{display:"flex",flexDirection:"column",gap:6,alignItems:"flex-end"}}>
+          <button className={`mbtn red ${minimal?"on":""}`} onClick={()=>setMinimal(!minimal)}>
+            {minimal?"✓ しんどい日モード":"しんどい日モード"}
+          </button>
+          <div style={{fontSize:10,color:"#334155",fontFamily:"'DM Mono',monospace",textAlign:"right"}}>
+            2026年 {yearPct}%経過
+            <div className="pbar" style={{width:90,marginTop:3}}><div className="pfill" style={{width:`${yearPct}%`,background:"#6366F1"}}/></div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── BANNER ── */}
+      <div style={{padding:"7px 13px",borderRadius:9,background:"rgba(255,255,255,0.02)",border:"1px solid rgba(255,255,255,0.06)",marginBottom:10,fontSize:11,color:"#64748b"}}>
+        🏠 {CHORES[dow]}　　💼 {WEEKLY_FOCUS[dow].detail}
+      </div>
+
+      {/* ── ENERGY MODE ── */}
+      <div className="card" style={{padding:"14px 16px"}}>
+        <div className="lbl" style={{marginBottom:8}}>⚡ 今日のエネルギーモード</div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}}>
+          {ENERGY_MODES.map(mode=>{
+            const active=s.energyMode===mode.id;
+            const c={"full":"#10B981","normal":"#F59E0B","minimal":"#EF4444"}[mode.id];
+            return(
+              <button key={mode.id} className="energy-btn" onClick={()=>upd({energyMode:mode.id})}
+                style={{border:`1px solid ${active?c:"rgba(255,255,255,0.08)"}`,background:active?`${c}18`:"rgba(255,255,255,0.02)",color:active?c:"#64748b"}}>
+                <div style={{fontSize:18,marginBottom:4}}>{mode.icon}</div>
+                <div style={{fontWeight:active?700:400,fontSize:13}}>{mode.label}</div>
+                <div style={{fontSize:10,marginTop:2,color:active?c:"#475569"}}>{mode.desc}</div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ── TODAY TASKS ── */}
+      <div className="card" style={{background:"linear-gradient(135deg,rgba(99,102,241,0.12),rgba(139,92,246,0.06))",border:"1px solid rgba(99,102,241,0.28)"}}>
+        <div className="lbl" style={{color:"#818CF8"}}>🎯 今日やるタスク（{em.icon} {em.label}：上位{em.blocks}件）</div>
+        {todayTasks.length===0&&<div style={{fontSize:13,color:"#475569",fontStyle:"italic"}}>「タスク管理」タブからタスクを追加してください。</div>}
+        {todayTasks.map((task,i)=>{
+          const p=proj(task.project);
+          return(
+            <div key={task.id} className="task-row hi" style={{opacity:task.done?.4:1}}>
+              <button className="chk" onClick={()=>toggleTask(task.id)}
+                style={{borderColor:task.done?p.color:"rgba(255,255,255,0.25)",background:task.done?p.color:"transparent"}}>
+                {task.done&&"✓"}
+              </button>
+              <div style={{flex:1}}>
+                {i===0&&!task.done&&<div style={{fontSize:10,color:"#818CF8",marginBottom:2,fontFamily:"'DM Mono',monospace"}}>▶ 最重要タスク</div>}
+                <div style={{fontSize:13,fontWeight:i===0?600:400,textDecoration:task.done?"line-through":"none",color:task.done?"#475569":"#e2e8f0"}}>{task.text}</div>
+              </div>
+              <span className="ptag" style={{background:p.bg,color:p.color,border:`1px solid ${p.color}40`}}>{p.label}</span>
+            </div>
+          );
+        })}
+        {pendingTasks.length>em.blocks&&<div style={{fontSize:11,color:"#475569",marginTop:6,fontStyle:"italic"}}>＋残り{pendingTasks.length-em.blocks}件は明日以降。今日はここまで。</div>}
+      </div>
+
+      {/* ── BIZ HABITS ── */}
+      <div className="card" style={{background:"rgba(59,130,246,0.07)",border:"1px solid rgba(59,130,246,0.2)"}}>
+        <div className="lbl">⚡ 毎日必須ハビット　{bDone}/{BIZ_HABITS.length}</div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}>
+          {BIZ_HABITS.map(item=>{
+            const done=!!s.checks[item.id];
+            return(
+              <button key={item.id} className="hbtn"
+                onClick={()=>item.id==="biz2"?checkNote():check(item.id)}
+                style={{background:done?"rgba(59,130,246,0.2)":"rgba(255,255,255,0.02)",border:`1px solid ${done?"rgba(59,130,246,0.38)":"rgba(255,255,255,0.05)"}`,color:done?"#93C5FD":"#94a3b8",textDecoration:done?"line-through":"none"}}>
+                <span style={{fontSize:14}}>{item.icon}</span>
+                <span style={{flex:1}}>{item.label}</span>
+                {done&&<span style={{fontSize:11}}>✓</span>}
+              </button>
+            );
+          })}
+        </div>
+        {/* Bulwer action log */}
+        {s.checks["biz1"]&&(
+          <div style={{marginTop:6}}>
+            <div style={{fontSize:11,color:"#475569",marginBottom:4}}>今日の営業アクション内容（記録）：</div>
+            <input type="text" value={todayLog.bulwer_action||""} onChange={e=>setLog("bulwer_action",e.target.value)}
+              placeholder="例：〇〇社にメール送付、Xで記事シェアなど…" style={{width:"100%"}} />
+          </div>
+        )}
+      </div>
+
+      {/* ── TABS ── */}
+      <div style={{display:"flex",gap:6,marginBottom:12,overflowX:"auto",paddingBottom:4}}>
+        {[["today","ルーティン"],["log","今日のログ"],["tasks","タスク管理"],["history","ログ履歴"],["reading","読書"],["progress","進捗"]].map(([id,lbl])=>(
+          <button key={id} className="tab" onClick={()=>setTab(id)} style={{
+            background:tab===id?"rgba(99,102,241,0.22)":"rgba(255,255,255,0.04)",
+            color:tab===id?"#c7d2fe":"#64748b",
+            border:`1px solid ${tab===id?"rgba(99,102,241,0.38)":"rgba(255,255,255,0.07)"}`,
+          }}>{lbl}</button>
+        ))}
+      </div>
+
+      {/* ══ TAB: ROUTINE ══ */}
+      {tab==="today"&&(
+        <div>
+          <div className="card">
+            <div className="lbl">🌅 朝ルーティン（何時でもここから）　{mDone}/{morning.length}</div>
+            <RoutineSection items={morning} color="#6366F1" />
+            {minimal&&<div style={{fontSize:11,color:"#334155",marginTop:4,fontStyle:"italic"}}>しんどい日：③いきなり仕事だけでOK</div>}
+          </div>
+          <div className="card">
+            <div className="lbl">☀️ 昼ルーティン　{aDone}/{afternoon.length}{minimal&&<span style={{color:"#F59E0B",marginLeft:6}}>（圧縮版）</span>}</div>
+            <RoutineSection items={afternoon} color="#F59E0B" />
+          </div>
+          <div className="card">
+            <div className="lbl">🌙 夜ルーティン（20時〜）　{eDone}/{evening.length}</div>
+            <RoutineSection items={evening} color="#8B5CF6" />
+          </div>
+        </div>
+      )}
+
+      {/* ══ TAB: TODAY LOG ══ */}
+      {tab==="log"&&(
+        <div>
+          {/* Numeric logs */}
+          <div className="card">
+            <div className="lbl">📊 今日の数値記録</div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16}}>
+              {[
+                {key:"sleep_score",  label:"😴 睡眠スコア", unit:"点",  placeholder:"0〜100"},
+                {key:"sleep_hours",  label:"🕐 睡眠時間",   unit:"時間", placeholder:"7.5"},
+                {key:"weight",       label:"⚖️ 体重",       unit:"kg",  placeholder:"65.0"},
+                {key:"body_fat",     label:"📉 体脂肪率",   unit:"%",   placeholder:"18.0"},
+              ].map(f=>(
+                <div key={f.key}>
+                  <div style={{fontSize:12,color:"#94a3b8",marginBottom:5}}>{f.label}</div>
+                  <div style={{display:"flex",alignItems:"center",gap:6}}>
+                    <input type="number" value={todayLog[f.key]||""} onChange={e=>setLog(f.key,e.target.value)}
+                      placeholder={f.placeholder} style={{width:90}} />
+                    <span style={{fontSize:11,color:"#475569"}}>{f.unit}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div style={{marginTop:14,borderTop:"1px solid rgba(255,255,255,0.06)",paddingTop:14}}>
+              <div style={{fontSize:12,color:"#94a3b8",marginBottom:5}}>
+                🧘 瞑想合計：<span style={{color:"#6366F1",fontWeight:600}}>
+                  {medTotal(todayLog.med_am,todayLog.med_pm)}
+                </span>
+                <span style={{fontSize:11,color:"#334155",marginLeft:8}}>
+                  （朝{todayLog.med_am||"—"}分 ＋ 昼{todayLog.med_pm||"—"}分）
+                </span>
+              </div>
+              <div style={{fontSize:11,color:"#334155",marginTop:4}}>
+                ※ 朝・昼の瞑想分数はルーティンタブのチェック時に入力できます
+              </div>
+            </div>
+          </div>
+
+          {/* Workout log */}
+          <div className="card">
+            <div className="lbl">🏋️ 筋トレ記録</div>
+            {[{key:"workout_am",label:"午前"},{key:"workout_pm",label:"午後"}].map(f=>(
+              <div key={f.key} style={{marginBottom:10}}>
+                <div style={{fontSize:11,color:"#64748b",marginBottom:5}}>{f.label}の筋トレ</div>
+                <input type="text" value={todayLog[f.key]||""} onChange={e=>setLog(f.key,e.target.value)}
+                  placeholder="例：スクワット60kg×5×3、デッドリフト80kg×3×3…" style={{width:"100%"}} />
+              </div>
+            ))}
+          </div>
+
+          {/* CBT 3-line record */}
+          <div className="card">
+            <div className="lbl">📝 CBT夜の3行記録</div>
+            <div style={{fontSize:11,color:"#475569",marginBottom:10,lineHeight:1.7}}>
+              「状況 → 自動思考 → 実際に何が起きたか」の3行を書く。予測と現実のズレを記録する。
+            </div>
+            {[
+              {key:"cbt1",placeholder:"①状況：どんな場面で何があったか"},
+              {key:"cbt2",placeholder:"②自動思考：その瞬間頭に浮かんだこと"},
+              {key:"cbt3",placeholder:"③実際に何が起きたか（予測と違ったこと）"},
+            ].map((f,i)=>(
+              <div key={f.key} style={{marginBottom:8}}>
+                <textarea rows={2} value={todayLog[f.key]||""} onChange={e=>setLog(f.key,e.target.value)}
+                  placeholder={f.placeholder} />
+              </div>
+            ))}
+          </div>
+
+          {/* Memo + Summary */}
+          <div className="card">
+            <div className="lbl">💡 気づき・メモ</div>
+            <textarea rows={3} value={todayLog.memo||""} onChange={e=>setLog("memo",e.target.value)}
+              placeholder="今日気づいたこと、アイデア、引っかかっていること…" />
+          </div>
+          <div className="card">
+            <div className="lbl">🌟 今日の総括（1行）</div>
+            <input type="text" value={todayLog.summary||""} onChange={e=>setLog("summary",e.target.value)}
+              placeholder="今日を一言で表すと…" style={{width:"100%"}} />
+            <div style={{marginTop:10,fontSize:11,color:"#334155"}}>
+              ※ 今日自分がよくやったこと：
+            </div>
+            <input type="text" value={todayLog.good||""} onChange={e=>setLog("good",e.target.value)}
+              placeholder="セルフコンパッション：小さくてもOK…" style={{width:"100%",marginTop:6}} />
+          </div>
+        </div>
+      )}
+
+      {/* ══ TAB: TASKS ══ */}
+      {tab==="tasks"&&(
+        <div>
+          {isSat&&(
+            <div style={{padding:"12px 16px",borderRadius:12,background:"rgba(245,158,11,0.1)",border:"1px solid rgba(245,158,11,0.3)",marginBottom:12}}>
+              <div style={{fontSize:13,fontWeight:700,color:"#F59E0B",marginBottom:4}}>🔍 土曜：週次レビューの日</div>
+              <div style={{fontSize:11,color:"#94a3b8",lineHeight:1.8}}>① 今週完了タスクを確認 → ② 来週タスクを追加 → ③ 優先順位を整理</div>
+            </div>
+          )}
+          <div className="card">
+            <div className="lbl">➕ タスクを追加（今週のプールへ）</div>
+            <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+              <select value={taskProject} onChange={e=>setTaskProject(e.target.value)} style={{flexShrink:0}}>
+                {PROJECTS.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}
+              </select>
+              <input ref={inputRef} type="text" value={taskInput} onChange={e=>setTaskInput(e.target.value)}
+                onKeyDown={e=>e.key==="Enter"&&addTask()} placeholder="タスクを入力してEnter…" style={{flex:1,minWidth:180}} />
+              <button onClick={addTask} style={{cursor:"pointer",background:"rgba(99,102,241,0.25)",border:"1px solid rgba(99,102,241,0.4)",color:"#c7d2fe",borderRadius:8,padding:"7px 16px",fontFamily:"inherit",fontSize:13}}>追加</button>
+            </div>
+          </div>
+          <div className="card">
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
+              <div className="lbl" style={{margin:0}}>📋 今週のタスクプール（未完了 {pendingTasks.length}件）</div>
+              <div style={{fontSize:11,color:"#475569"}}>↑↓ で優先順位変更</div>
+            </div>
+            {pendingTasks.length===0&&<div style={{fontSize:12,color:"#334155",fontStyle:"italic"}}>タスクがありません。追加してください。</div>}
+            {pendingTasks.map((task,i)=>{
+              const p=proj(task.project); const isToday=i<em.blocks;
+              return(
+                <div key={task.id} className={`task-row ${isToday?"hi":""}`}>
+                  <button className="chk" onClick={()=>toggleTask(task.id)} style={{borderColor:isToday?p.color:"rgba(255,255,255,0.2)"}} />
+                  <div style={{flex:1}}>
+                    <div style={{fontSize:13}}>{task.text}</div>
+                    {isToday&&<div style={{fontSize:10,color:"#6366F1",marginTop:2}}>✦ 今日やる（{em.label}）</div>}
+                  </div>
+                  <span className="ptag" style={{background:p.bg,color:p.color,border:`1px solid ${p.color}40`}}>{p.label}</span>
+                  <div style={{display:"flex",flexDirection:"column",gap:1}}>
+                    <button className="ib" onClick={()=>moveTask(task.id,-1)}>▲</button>
+                    <button className="ib" onClick={()=>moveTask(task.id,1)}>▼</button>
+                  </div>
+                  <button className="ib" onClick={()=>deleteTask(task.id)} style={{color:"#EF4444",opacity:.5}}>×</button>
+                </div>
+              );
+            })}
+          </div>
+          <div className="card">
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:showDone?10:0}}>
+              <div className="lbl" style={{margin:0}}>✅ 完了済み（{doneTasks.length}件）</div>
+              <button className="mbtn" style={{fontSize:11}} onClick={()=>setShowDone(!showDone)}>{showDone?"隠す":"表示する"}</button>
+            </div>
+            {showDone&&doneTasks.map(task=>{
+              const p=proj(task.project);
+              return(
+                <div key={task.id} className="task-row" style={{opacity:.35}}>
+                  <button className="chk" onClick={()=>toggleTask(task.id)} style={{borderColor:p.color,background:p.color,color:"#fff"}}>✓</button>
+                  <div style={{flex:1}}>
+                    <div style={{fontSize:13,textDecoration:"line-through",color:"#475569"}}>{task.text}</div>
+                    {task.doneAt&&<div style={{fontSize:10,color:"#334155",marginTop:2}}>完了：{task.doneAt}</div>}
+                  </div>
+                  <span className="ptag" style={{background:p.bg,color:p.color}}>{p.label}</span>
+                  <button className="ib" onClick={()=>deleteTask(task.id)} style={{color:"#EF4444",opacity:.4}}>×</button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ══ TAB: LOG HISTORY ══ */}
+      {tab==="history"&&(
+        <div>
+          <div style={{display:"flex",gap:8,marginBottom:14}}>
+            <button className={`mbtn ${logRange==="week"?"on":""}`} onClick={()=>setLogRange("week")}>過去7日</button>
+            <button className={`mbtn ${logRange==="month"?"on":""}`} onClick={()=>setLogRange("month")}>過去30日</button>
+          </div>
+          {logEntries.length===0&&(
+            <div className="card" style={{fontSize:13,color:"#475569",fontStyle:"italic"}}>
+              まだログがありません。「今日のログ」タブから記録してください。チェックするだけで自動記録されるものもあります。
+            </div>
+          )}
+          {logEntries.map(entry=>{
+            const med=medTotal(entry.med_am,entry.med_pm);
+            const hasMed=med!=="—";
+            const hasSleep=entry.sleep_score||entry.sleep_hours;
+            const hasBody=entry.weight||entry.body_fat;
+            const hasWorkout=entry.workout_am||entry.workout_pm;
+            const hasCbt=entry.cbt1||entry.cbt2||entry.cbt3;
+            const hasMemo=entry.memo;
+            const hasSummary=entry.summary;
+            return(
+              <div key={entry.date} className="log-card">
+                <div className="log-date">{formatDate(entry.date)}</div>
+                {/* Numeric badges */}
+                <div className="log-row">
+                  {hasSleep&&<div className="log-badge">😴 睡眠 <span>{entry.sleep_score||"—"}点 / {entry.sleep_hours||"—"}h</span></div>}
+                  {hasMed&&<div className="log-badge">🧘 瞑想 <span>{med}</span></div>}
+                  {hasBody&&<div className="log-badge">⚖️ <span>{entry.weight||"—"}kg</span> / 体脂肪 <span>{entry.body_fat||"—"}%</span></div>}
+                </div>
+                {/* Workout */}
+                {hasWorkout&&(
+                  <div style={{marginBottom:8}}>
+                    <div style={{fontSize:10,color:"#475569",marginBottom:3}}>🏋️ 筋トレ</div>
+                    {entry.workout_am&&<div style={{fontSize:12,color:"#94a3b8"}}>午前：{entry.workout_am}</div>}
+                    {entry.workout_pm&&<div style={{fontSize:12,color:"#94a3b8"}}>午後：{entry.workout_pm}</div>}
+                  </div>
+                )}
+                {/* Bulwer action */}
+                {entry.bulwer_action&&(
+                  <div style={{marginBottom:8}}>
+                    <div style={{fontSize:10,color:"#3B82F6",marginBottom:3}}>📨 Bulwer営業</div>
+                    <div style={{fontSize:12,color:"#94a3b8"}}>{entry.bulwer_action}</div>
+                  </div>
+                )}
+                {/* CBT */}
+                {hasCbt&&(
+                  <div style={{marginBottom:8}}>
+                    <div style={{fontSize:10,color:"#8B5CF6",marginBottom:4}}>📝 CBT記録</div>
+                    <div className="log-text">
+                      {entry.cbt1&&<div>①　{entry.cbt1}</div>}
+                      {entry.cbt2&&<div>②　{entry.cbt2}</div>}
+                      {entry.cbt3&&<div>③　{entry.cbt3}</div>}
+                    </div>
+                  </div>
+                )}
+                {/* Memo */}
+                {hasMemo&&(
+                  <div style={{marginBottom:8}}>
+                    <div style={{fontSize:10,color:"#F59E0B",marginBottom:3}}>💡 気づき</div>
+                    <div className="log-text">{entry.memo}</div>
+                  </div>
+                )}
+                {/* Summary */}
+                {(hasSummary||entry.good)&&(
+                  <div style={{marginTop:6,padding:"8px 10px",borderRadius:8,background:"rgba(99,102,241,0.07)",border:"1px solid rgba(99,102,241,0.15)"}}>
+                    {hasSummary&&<div style={{fontSize:12,color:"#c7d2fe"}}>🌟 {entry.summary}</div>}
+                    {entry.good&&<div style={{fontSize:11,color:"#94a3b8",marginTop:3}}>✦ {entry.good}</div>}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ══ TAB: READING ══ */}
+      {tab==="reading"&&(
+        <div className="card">
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
+            <div className="lbl" style={{margin:0}}>📚 読書ノルマ（4冊 / 2週間）</div>
+            <div style={{display:"flex",gap:8}}>
+              <span style={{fontSize:12,color:Object.values(s.bookProgress).filter(Boolean).length>=4?"#10B981":"#64748b"}}>{Object.values(s.bookProgress).filter(Boolean).length}/4冊</span>
+              <button className="mbtn" style={{fontSize:11}} onClick={()=>upd({biweekStart:todayStr(),bookProgress:{b1:false,b2:false,b3:false,b4:false}})}>新サイクル開始</button>
+              <button className={`mbtn ${editBooks?"on":""}`} style={{fontSize:11}} onClick={()=>setEditBooks(!editBooks)}>{editBooks?"完了":"タイトル編集"}</button>
+            </div>
+          </div>
+          <div className="pbar" style={{height:6,marginBottom:16}}>
+            <div className="pfill" style={{width:`${Object.values(s.bookProgress).filter(Boolean).length/4*100}%`,background:"linear-gradient(90deg,#6366F1,#10B981)"}}/>
+          </div>
+          {BOOK_SLOTS.map(slot=>{
+            const done=!!s.bookProgress[slot.id];
+            return(
+              <div key={slot.id} style={{padding:"12px 14px",borderRadius:10,border:`1px solid ${done?`${slot.color}40`:"rgba(255,255,255,0.06)"}`,background:done?`${slot.color}10`:"rgba(255,255,255,0.02)",marginBottom:8,display:"flex",alignItems:"center",gap:10}}>
+                <button onClick={()=>upd({bookProgress:{...s.bookProgress,[slot.id]:!done}})} className="chk"
+                  style={{borderColor:done?slot.color:"rgba(255,255,255,0.2)",background:done?slot.color:"transparent",color:"#fff",width:22,height:22,border:`2px solid ${done?slot.color:"rgba(255,255,255,0.2)"}`}}>
+                  {done&&"✓"}
+                </button>
+                <span style={{fontSize:12,fontWeight:600,color:slot.color,minWidth:80}}>{slot.cat}</span>
+                {editBooks
+                  ?<input type="text" value={s.books[slot.id]||""} placeholder="書名を入力…" style={{flex:1}} onChange={e=>upd({books:{...s.books,[slot.id]:e.target.value}})} />
+                  :<span style={{flex:1,fontSize:13,color:s.books[slot.id]?"#e2e8f0":"#334155",fontStyle:s.books[slot.id]?"normal":"italic"}}>{s.books[slot.id]||"（タイトル未入力）"}</span>
+                }
+                {done&&<span style={{fontSize:11,color:slot.color}}>読了✓</span>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ══ TAB: PROGRESS ══ */}
+      {tab==="progress"&&(()=>{
+        // ── Data prep ──────────────────────────────────
+        const past14 = getPast(14).reverse();
+
+        // Daily block data (past 14 days)
+        const blockData = past14.map(d=>{
+          const log = s.logs[d]||{};
+          const isToday = d===today;
+          const blocks = isToday ? Object.values(s.workDone).filter(Boolean).length : (log.blocks_done||0);
+          return { date: formatDate(d).replace("（","").replace("）",""), blocks, isToday };
+        });
+
+        // Weekly task stats (current week)
+        const wTotal = weekTasks.length;
+        const wDoneCount = doneTasks.length;
+        const wPct = wTotal>0 ? Math.round(wDoneCount/wTotal*100) : 0;
+
+        // Project data
+        const projDefs = [
+          {id:"bulwer",name:"Bulwer",unit:"社",target:5,color:"#3B82F6",note:"6ヶ月で月50万円"},
+          {id:"note",  name:"note",  unit:"本",target:300,color:"#8B5CF6",note:"月ノルマ→累計300本"},
+          {id:"seo",   name:"SEO Stock",unit:"段階",target:4,color:"#10B981",note:"週数時間のみ並行"},
+        ];
+
+        // Note monthly trend (past 30 days bucketed by week for simplicity — just show monthly)
+        const noteMonthPct = Math.min(100,Math.round((s.monthNote||0)/monthNoteGoal*100));
+
+        // Today's blocks
+        const todayBlocks = Object.values(s.workDone).filter(Boolean).length;
+
+        // Streak: consecutive days with ≥1 block
+        let streak=0;
+        for(let i=0;i<30;i++){
+          const d=new Date(); d.setDate(d.getDate()-i);
+          const dk=d.toISOString().slice(0,10);
+          const bl = dk===today ? todayBlocks : (s.logs[dk]?.blocks_done||0);
+          if(bl>=1) streak++; else break;
+        }
+
+        const CustomTooltip=({active,payload,label})=>{
+          if(!active||!payload||!payload.length) return null;
+          return(
+            <div style={{background:"#1e293b",border:"1px solid rgba(255,255,255,0.12)",borderRadius:8,padding:"8px 12px",fontSize:12}}>
+              <div style={{color:"#94a3b8",marginBottom:3}}>{label}</div>
+              <div style={{color:"#6366F1",fontWeight:700}}>{payload[0].value} ブロック</div>
+            </div>
+          );
+        };
+
+        return(
+          <div>
+            {/* ── 今日のサマリー ── */}
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10,marginBottom:12}}>
+              {[
+                { label:"今日のブロック", value:`${todayBlocks} / ${em.blocks}`, sub:em.label, color:"#6366F1", icon:"⚡" },
+                { label:"今週のタスク",   value:`${wDoneCount} / ${wTotal}件`, sub:`消化率 ${wPct}%`, color:"#10B981", icon:"✅" },
+                { label:"連続稼働",       value:`${streak}日`, sub:"1ブロック以上", color:"#F59E0B", icon:"🔥" },
+              ].map(st=>(
+                <div key={st.label} style={{background:"rgba(255,255,255,0.035)",border:`1px solid ${st.color}30`,borderRadius:12,padding:"14px 16px",textAlign:"center"}}>
+                  <div style={{fontSize:20,marginBottom:5}}>{st.icon}</div>
+                  <div style={{fontSize:22,fontWeight:700,color:st.color,lineHeight:1}}>{st.value}</div>
+                  <div style={{fontSize:10,color:"#64748b",marginTop:5}}>{st.label}</div>
+                  <div style={{fontSize:10,color:"#475569",marginTop:2}}>{st.sub}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* ── ブロック消化グラフ（14日） ── */}
+            <div className="card">
+              <div className="lbl">⚡ 過去14日のブロック消化数</div>
+              <ResponsiveContainer width="100%" height={160}>
+                <BarChart data={blockData} margin={{top:4,right:4,left:-28,bottom:0}}>
+                  <XAxis dataKey="date" tick={{fontSize:9,fill:"#475569"}} tickLine={false} axisLine={false} interval={1}/>
+                  <YAxis tick={{fontSize:9,fill:"#475569"}} tickLine={false} axisLine={false} domain={[0,4]} ticks={[0,1,2,3,4]}/>
+                  <Tooltip content={<CustomTooltip/>}/>
+                  <ReferenceLine y={2} stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3"/>
+                  <Bar dataKey="blocks" radius={[4,4,0,0]}>
+                    {blockData.map((entry,i)=>(
+                      <Cell key={i} fill={entry.isToday?"#6366F1":entry.blocks>=3?"#3B82F6":entry.blocks>=1?"#1e3a5f":"rgba(255,255,255,0.06)"}/>
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+              <div style={{display:"flex",gap:14,marginTop:6,justifyContent:"flex-end"}}>
+                {[["#6366F1","今日"],["#3B82F6","3+"],["#1e3a5f","1〜2"],["rgba(255,255,255,0.06)","ゼロ"]].map(([c,l])=>(
+                  <span key={l} style={{fontSize:10,color:"#475569",display:"flex",alignItems:"center",gap:4}}>
+                    <span style={{width:8,height:8,borderRadius:2,background:c,display:"inline-block"}}/>
+                    {l}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* ── 今週タスク消化率 ── */}
+            <div className="card">
+              <div className="lbl">✅ 今週のタスク消化率</div>
+              <div style={{display:"flex",alignItems:"center",gap:16,marginBottom:12}}>
+                <div style={{position:"relative",width:80,height:80,flexShrink:0}}>
+                  <svg viewBox="0 0 36 36" style={{transform:"rotate(-90deg)",width:80,height:80}}>
+                    <circle cx="18" cy="18" r="15.5" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="3"/>
+                    <circle cx="18" cy="18" r="15.5" fill="none" stroke="#10B981" strokeWidth="3"
+                      strokeDasharray={`${wPct*0.974} 97.4`} strokeLinecap="round"/>
+                  </svg>
+                  <div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,fontWeight:700,color:"#10B981"}}>{wPct}%</div>
+                </div>
+                <div style={{flex:1}}>
+                  <div style={{fontSize:13,color:"#e2e8f0",marginBottom:6}}>{wDoneCount}件完了 / {wTotal}件登録</div>
+                  <div className="pbar" style={{height:8}}>
+                    <div className="pfill" style={{width:`${wPct}%`,background:"linear-gradient(90deg,#10B981,#6366F1)"}}/>
+                  </div>
+                  <div style={{display:"flex",justifyContent:"space-between",marginTop:6,fontSize:11,color:"#475569"}}>
+                    <span>残り{wTotal-wDoneCount}件</span>
+                    <span>{isSat?"今日が週次レビューの日":"土曜に週次レビュー"}</span>
+                  </div>
+                </div>
+              </div>
+              {/* Project breakdown of remaining tasks */}
+              {PROJECTS.filter(p=>pendingTasks.some(t=>t.project===p.id)).map(p=>{
+                const cnt=pendingTasks.filter(t=>t.project===p.id).length;
+                return(
+                  <div key={p.id} style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
+                    <span style={{fontSize:10,background:p.bg,color:p.color,padding:"1px 7px",borderRadius:5,minWidth:70,textAlign:"center"}}>{p.label}</span>
+                    <div style={{flex:1,height:4,borderRadius:2,background:"rgba(255,255,255,0.05)",overflow:"hidden"}}>
+                      <div style={{height:"100%",width:`${Math.min(100,cnt*20)}%`,background:p.color,borderRadius:2}}/>
+                    </div>
+                    <span style={{fontSize:11,color:"#64748b",minWidth:20}}>{cnt}件</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* ── プロジェクト年間進捗 ── */}
+            <div className="card">
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
+                <div className="lbl" style={{margin:0}}>📊 プロジェクト年間進捗</div>
+                <button className={`mbtn ${editProg?"on":""}`} style={{fontSize:11}} onClick={()=>{
+                  if(editProg) upd({progress:{...s.progress,...progTmp}});
+                  else setProgTmp({...s.progress});
+                  setEditProg(!editProg);
+                }}>{editProg?"保存する":"数値を更新"}</button>
+              </div>
+              {projDefs.map(p=>{
+                const val=editProg?(progTmp[p.id]??s.progress[p.id]??0):(s.progress[p.id]??0);
+                const pct=Math.min(100,Math.round(val/p.target*100));
+                return(
+                  <div key={p.id} style={{marginBottom:16}}>
+                    <div style={{display:"flex",justifyContent:"space-between",marginBottom:6,alignItems:"center"}}>
+                      <div>
+                        <span style={{fontSize:13,fontWeight:700,color:p.color}}>{p.name}</span>
+                        <span style={{fontSize:10,color:"#475569",marginLeft:8}}>{p.note}</span>
+                      </div>
+                      <span style={{fontSize:12,color:"#64748b"}}>
+                        {editProg
+                          ?<input type="number" value={progTmp[p.id]??s.progress[p.id]??0} onChange={e=>setProgTmp(prev=>({...prev,[p.id]:Number(e.target.value)}))} style={{width:60}}/>
+                          :`${val} / ${p.target}${p.unit}`}
+                      </span>
+                    </div>
+                    <div style={{position:"relative",height:8,borderRadius:4,background:"rgba(255,255,255,0.07)",overflow:"hidden"}}>
+                      <div style={{height:"100%",width:`${pct}%`,background:p.color,borderRadius:4,transition:"width .5s ease"}}/>
+                    </div>
+                    <div style={{display:"flex",justifyContent:"space-between",marginTop:4}}>
+                      <span style={{fontSize:10,color:"#334155"}}>{pct}% 達成</span>
+                      <span style={{fontSize:10,color:"#334155"}}>あと {p.target-val}{p.unit}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* ── 今月のnote ── */}
+            <div className="card">
+              <div className="lbl">📅 今月のnoteノルマ（{month}月：目標{monthNoteGoal}本）</div>
+              <div style={{display:"flex",alignItems:"center",gap:16,marginBottom:10}}>
+                <div style={{position:"relative",width:70,height:70,flexShrink:0}}>
+                  <svg viewBox="0 0 36 36" style={{transform:"rotate(-90deg)",width:70,height:70}}>
+                    <circle cx="18" cy="18" r="15.5" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="3"/>
+                    <circle cx="18" cy="18" r="15.5" fill="none" stroke="#8B5CF6" strokeWidth="3"
+                      strokeDasharray={`${noteMonthPct*0.974} 97.4`} strokeLinecap="round"/>
+                  </svg>
+                  <div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:700,color:"#8B5CF6"}}>{noteMonthPct}%</div>
+                </div>
+                <div style={{flex:1}}>
+                  <div style={{fontSize:13,color:"#e2e8f0",marginBottom:5}}>
+                    {s.monthNote||0} / {monthNoteGoal}本
+                    <button onClick={()=>upd({monthNote:Math.max(0,(s.monthNote||0)-1)})} style={{cursor:"pointer",background:"transparent",border:"none",color:"#475569",fontSize:14,marginLeft:10}}>−</button>
+                    <button onClick={()=>upd({monthNote:(s.monthNote||0)+1})} style={{cursor:"pointer",background:"transparent",border:"none",color:"#8B5CF6",fontSize:14}}>＋</button>
+                  </div>
+                  <div style={{fontSize:11,color:motivColor,fontWeight:600}}>{motivMsg}</div>
+                </div>
+              </div>
+              {/* MBA timeline */}
+              <div style={{padding:"9px 12px",borderRadius:9,background:"rgba(255,255,255,0.02)",border:"1px solid rgba(255,255,255,0.06)"}}>
+                <div style={{fontSize:11,color:"#334155",marginBottom:6}}>🎓 MBA（入試：9〜10月）</div>
+                <div style={{display:"flex",flexWrap:"wrap",gap:10}}>
+                  {[["3〜4月","受験校リサーチ"],["5〜6月","書類準備"],["7月","書類提出"],["8〜9月","面接対策"],["9〜10月","🎯 入試本番"]].map(([m,l])=>(
+                    <span key={m} style={{fontSize:11}}><span style={{color:m.includes("9〜10")?"#F59E0B":"#6366F1",fontWeight:600}}>{m}</span><span style={{color:"#64748b"}}> {l}</span></span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      <div style={{textAlign:"center",marginTop:14,fontSize:10,color:"#111827"}}>
+        データは自動保存　　7割できれば上等　　記録は積み重なる
+      </div>
+    </div>
+  );
+}
+
+
+    try {
+      document.getElementById("loading").style.display = "none";
+      document.getElementById("root").style.display = "block";
+      const root = ReactDOM.createRoot(document.getElementById("root"));
+      root.render(React.createElement(App));
+    } catch(e) {
+      document.getElementById("loading").style.display = "none";
+      const eb = document.getElementById("error-box");
+      eb.style.display = "block";
+      eb.textContent = "Mount error: " + e.message + "\n" + e.stack;
+    }
+  </script>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
